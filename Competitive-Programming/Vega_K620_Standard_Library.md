@@ -662,7 +662,7 @@ for(int i=2;i<MAX;i++)
 p2[0]=1;
 for(int i=1;i<LIM;i++)
 {
-    p2[i]=1<<i;
+    p2[i]=(1<<i);
 }
 ```
 ##### 2D 二维
@@ -1209,6 +1209,141 @@ int main()
     return 0;
 }
 ```
+##### 李超线段树
+```cpp
+//李超线段树模板
+//能解决一般线段树无法处理的线段加入功能
+//利用几何原理实现
+//查询时间复杂度𝑂(log⁡𝑛)
+//插入时间复杂度𝑂(log^2 n)
+#include<bits/stdc++.h>
+using namespace std;
+#define int long long
+
+constexpr int MOD1=39989;
+constexpr int MOD2=1000000000;
+constexpr int MAXT=40000;
+using pdi=pair<double,int>;
+
+constexpr double eps=1e-9;
+
+int cmp(double x,double y)
+{
+  if(x-y>eps) return 1;
+  if(y-x>eps) return -1;
+  return 0;
+}
+
+struct line{
+  double k,b;
+}p[100005];
+
+int s[160005];
+int cnt;
+
+double calc(int id,int d)
+{
+    return p[id].b+p[id].k*d;
+}
+
+void add(int x0,int y0,int x1,int y1)
+{
+    cnt++;
+    if(x0==x1) // 特判直线斜率不存在的情况
+    {
+        p[cnt].k=0,p[cnt].b=max(y0, y1);
+    }
+    else
+    {
+        p[cnt].k=1.0*(y1-y0)/(x1-x0),p[cnt].b=y0-p[cnt].k*x0;
+    }
+}
+
+void upd(int root,int cl,int cr,int u)
+{  // 对线段完全覆盖到的区间进行修改
+    int &v=s[root],mid=(cl+cr)>>1;
+    int bmid=cmp(calc(u,mid),calc(v,mid));
+    if(bmid==1||(!bmid&&u<v)) swap(u,v);
+    int bl=cmp(calc(u,cl),calc(v,cl)),br=cmp(calc(u,cr),calc(v,cr));
+    if(bl==1||(!bl&&u<v)) upd(root<<1,cl,mid,u);
+    if(br==1||(!br&&u<v)) upd(root<<1|1,mid+1,cr,u);
+}
+
+void update(int root,int cl,int cr,int l,int r,int u)
+{  // 定位插入线段完全覆盖到的区间
+    if(l<=cl&&cr<=r)
+    {
+        upd(root,cl,cr,u);
+        return;
+    }
+    int mid=(cl+cr)>>1;
+    if(l<=mid) update(root<<1,cl,mid,l,r,u);
+    if(mid<r) update(root<<1|1,mid+1,cr,l,r,u);
+}
+
+pdi pmax(pdi x,pdi y)
+{  // pair max函数
+  if(cmp(x.first,y.first)==-1)
+    return y;
+  else if(cmp(x.first,y.first)==1)
+    return x;
+  else
+    return x.second<y.second?x:y;
+}
+
+pdi query(int root,int l,int r,int d)
+{  // 查询
+    if(r<d||d<l) return {0,0};
+    int mid=(l+r)>>1;
+    double res=calc(s[root],d);
+    if(l==r)
+    {
+        return {res,s[root]};
+    }
+    return pmax({res,s[root]},pmax(query(root<<1,l,mid,d),query(root<<1|1,mid+1,r,d)));
+}
+
+void solve()
+{
+    int n,lastans=0;
+    cin>>n;
+    while(n--)
+    {
+        int op;
+        cin>>op;
+        if(op==1)
+        {
+            int x0,y0,x1,y1;
+            cin>>x0>>y0>>x1>>y1;
+            x0=(x0+lastans-1+MOD1)%MOD1+1,
+            x1=(x1+lastans-1+MOD1)%MOD1+1;
+            y0=(y0+lastans-1+MOD2)%MOD2+1,
+            y1=(y1+lastans-1+MOD2)%MOD2+1;
+            if(x0>x1) swap(x0,x1),swap(y0,y1);
+            add(x0,y0,x1,y1);
+            update(1,1,MOD1,x0,x1,cnt);
+        }
+        else
+        {
+            int x;
+            cin>>x;
+            x=(x+lastans-1+MOD1)%MOD1+1;
+            cout<<(lastans=query(1,1,MOD1,x).second)<<endl;
+        }
+    }
+}
+
+signed main()
+{
+    cin.tie(NULL)->sync_with_stdio(false);
+    int t=1;
+    //cin>>t;
+    while(t--)
+    {
+        solve();
+    }
+}
+```
 #### Stacks 栈
 ##### stock_span 股票跨度问题(单调栈经典应用)
 ```cpp
@@ -1481,6 +1616,65 @@ public:
             cout << i << " -> " << parent[i] << "\n";
     }
 };
+```
+#### 树链抛分
+```cpp
+/*
+fa⁡(𝑥)表示结点𝑥在树上的父亲．
+dep⁡(𝑥)表示结点𝑥在树上的深度．
+siz⁡(𝑥)表示结点𝑥的子树的结点个数．
+son⁡(𝑥)表示结点𝑥的重儿子．
+top⁡(𝑥)表示结点𝑥所在重链的顶部结点（深度最小）．
+dfn⁡(𝑥)表示结点𝑥的DFS序，也是其在线段树中的编号．
+rnk⁡(𝑥)表示DFS序所对应的结点编号，有rnk⁡(dfn(𝑥))=𝑥
+*/
+/*
+路径上维护
+链上的DFS序是连续的，可以使用线段树、树状数组维护．
+每次选择深度较大的链往上跳，直到两点在同一条链上．
+同样的跳链结构适用于维护、统计路径上的其他信息．
+
+子树维护
+有时会要求，维护子树上的信息，譬如将以𝑥为根的子树的所有结点的权值增加𝑣．
+在DFS搜索的时候，子树中的结点的DFS序是连续的．
+每一个结点记录bottom表示所在子树连续区间末端的结点．
+这样就把子树信息转化为连续的一段区间信息．
+
+求最近公共祖先
+不断向上跳重链，当跳到同一条重链上时，深度较小的结点即为LCA．
+向上跳重链时需要先跳所在重链顶端深度较大的那个．
+*/
+void dfs1(int u, int f)
+{
+    fa[u]=f,dep[u]=dep[f]+1,siz[u]=1;
+    for(auto v:G[u])
+    {
+        if(v==f) continue;
+        dfs1(v,u);
+        siz[u]+=siz[v];
+        if(siz[v]>siz[son[u]]) son[u]=v;
+    }
+}
+
+void dfs2(int u, int ftop)
+{
+    top[u]=ftop,dfn[u]=++idx,rnk[idx]=u;
+    if(son[u]) dfs2(son[u],ftop);
+    for(auto v:G[u])
+    if(v!=son[u]&&v!=fa[u]) dfs2(v,v);
+}
+
+int lca(int u,int v)
+{
+    while(top[u]!=top[v])
+    {
+        if(dep[top[u]]>dep[top[v]])
+        u=fa[top[u]];
+        else
+        v=fa[top[v]];
+    }
+    return dep[u]>dep[v]?v:u;
+}
 ```
 ### General 通用基础
 #### __int128读入输出
@@ -4736,6 +4930,119 @@ int solve_bernoulli(long long n, int k) {
     }
     return (int)res;
 }
+```
+##### 线性基解决XOR相关问题
+```cpp
+#include <iostream>
+#include <vector>
+
+using namespace std;
+
+struct LinearBasis {
+    static const int MAX_BIT = 60; // 处理 0 ~ 2^60-1 范围内的数
+    long long p[MAX_BIT + 1];      // 线性基数组
+    bool has_zero;                 // 记录原集合是否能异或出 0 (即是否存在线性相关)
+    int cnt;                       // 线性基的大小（秩）
+    vector<long long> d;           // 用于求第 k 小的重构数组
+
+    LinearBasis() {
+        fill(p, p + MAX_BIT + 1, 0);
+        has_zero = false;
+        cnt = 0;
+    }
+
+    // 1. 插入一个数 x
+    bool insert(long long x) {
+        for (int i = MAX_BIT; i >= 0; --i) {
+            if ((x >> i) & 1) {
+                if (!p[i]) {
+                    p[i] = x;
+                    cnt++;
+                    return true; // 插入成功
+                }
+                x ^= p[i];
+            }
+        }
+        has_zero = true; // x 消成了 0，说明原集合线性相关，可以凑出 0
+        return false;
+    }
+
+    // 2. 查询子集最大异或和
+    long long query_max() const {
+        long long res = 0;
+        for (int i = MAX_BIT; i >= 0; --i) {
+            if ((res ^ p[i]) > res) {
+                res ^= p[i];
+            }
+        }
+        return res;
+    }
+
+    // 3. 查询子集非零最小异或和
+    long long query_min() const {
+        for (int i = 0; i <= MAX_BIT; ++i) {
+            if (p[i]) return p[i];
+        }
+        return 0;
+    }
+
+    // 4. 判断 x 能否由子集异或得到
+    bool contains(long long x) const {
+        for (int i = MAX_BIT; i >= 0; --i) {
+            if ((x >> i) & 1) {
+                if (!p[i]) return false;
+                x ^= p[i];
+            }
+        }
+        return true;
+    }
+
+    // 5. 重构线性基（简化为行阶梯形），为求第 k 小做准备
+    void rebuild() {
+        d.clear();
+        long long tmp[MAX_BIT + 1];
+        for (int i = 0; i <= MAX_BIT; ++i) tmp[i] = p[i];
+
+        // 高斯消元，使得对于每个 p[i]，比它低的最高位上如果对应 p[j] 不为 0，消去该位上的 1
+        for (int i = MAX_BIT; i >= 0; --i) {
+            if (!tmp[i]) continue;
+            for (int j = i - 1; j >= 0; --j) {
+                if ((tmp[i] >> j) & 1) {
+                    tmp[i] ^= tmp[j];
+                }
+            }
+        }
+        for (int i = 0; i <= MAX_BIT; ++i) {
+            if (tmp[i]) d.push_back(tmp[i]);
+        }
+    }
+
+    // 6. 查询第 k 小异或和 (1-indexed)
+    // 注意：需先调用 rebuild()
+    long long query_kth(long long k) {
+        if (has_zero) k--; // 如果能凑出 0，0 是最小的（第 1 小），k 需要偏移
+        if (k == 0) return 0;
+        if (k >= (1LL << d.size())) return -1; // 超过可表示的异或和种类上限
+
+        long long res = 0;
+        for (size_t i = 0; i < d.size(); ++i) {
+            if ((k >> i) & 1) {
+                res ^= d[i];
+            }
+        }
+        return res;
+    }
+
+    // 7. 合并另一个线性基
+    void merge(const LinearBasis& other) {
+        for (int i = MAX_BIT; i >= 0; --i) {
+            if (other.p[i]) {
+                insert(other.p[i]);
+            }
+        }
+        if (other.has_zero) has_zero = true;
+    }
+};
 ```
 #### Modular arithmetic 模运算/同余
 ##### binomial_sum_mod_p 二项式系数和取模
